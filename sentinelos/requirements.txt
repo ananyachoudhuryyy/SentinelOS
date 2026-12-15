@@ -1,0 +1,2 @@
+# Python dependencies for SentinelOS
+# (psutil gets added in v0.2)
