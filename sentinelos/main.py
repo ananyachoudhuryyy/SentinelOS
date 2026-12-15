@@ -6,6 +6,7 @@ import time
 from sentinelos import __version__
 from sentinelos.collectors import system_watcher
 from sentinelos.collectors.log_watcher import LogWatcher
+from sentinelos.detection.rules import BruteForceRule
 from sentinelos.events import Event
 
 
@@ -17,16 +18,33 @@ def show(event: Event) -> None:
     print(f"{event.timestamp}  {event.severity.upper():<6} {event.event_type:<20} {details}")
 
 
+def show_alert(alert: Event) -> None:
+    """Print an alert so it stands out."""
+    print()
+    print("!" * 80)
+    print(f"🚨 {alert.severity.upper()} ALERT - {alert.event_type}")
+    print(f"   {alert.data['description']}")
+    print(f"   Users targeted : {', '.join(alert.data['users_targeted'])}")
+    print(f"   First / last   : {alert.data['first_seen']}  ->  {alert.data['last_seen']}")
+    print(f"   Evidence       : {len(alert.data['evidence'])} events")
+    print("!" * 80)
+    print()
+
+
 def main() -> None:
     print(f"SentinelOS v{__version__} - watching system and SSH logins (Ctrl+C to stop)\n")
 
     log_watcher = LogWatcher()
+    brute_force_rule = BruteForceRule(threshold=5, window_seconds=60)
 
     try:
         while True:
             events = system_watcher.collect() + log_watcher.collect()
             for event in events:
                 show(event)
+                alert = brute_force_rule.check(event)
+                if alert is not None:
+                    show_alert(alert)
             print()
             time.sleep(5)
 
