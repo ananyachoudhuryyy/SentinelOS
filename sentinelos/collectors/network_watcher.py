@@ -49,10 +49,16 @@ class NetworkWatcher:
         """Return listening ports and currently open (established) connections."""
         listening_ports = set()
         established = []
+        listeners={}
 
         for conn in psutil.net_connections(kind="inet"):
             if conn.status == psutil.CONN_LISTEN:
                 listening_ports.add(conn.laddr.port)
+                listeners[conn.laddr.port] = {
+                    "address": conn.laddr.ip,
+                    "pid": conn.pid,
+                    "process": process_name(conn.pid),
+                }
             elif conn.status == psutil.CONN_ESTABLISHED and conn.raddr:
                 established.append(
                     {
@@ -68,6 +74,7 @@ class NetworkWatcher:
 
         return {
             "listening_ports": sorted(listening_ports),
+            "listeners": listeners,
             "established_count": len(established),
             "top_remote_ips": remote_ip_counts.most_common(5),
             "established": established,

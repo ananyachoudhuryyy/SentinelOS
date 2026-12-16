@@ -49,3 +49,85 @@ class BruteForceRule:
         )
         window.clear()
         return alert
+
+
+
+SUSPICIOUS_PORTS = {4444, 1337, 31337, 6667}
+
+
+class NewListeningPortRule:
+    """Alert when a port starts listening that wasn't listening before."""
+
+    def __init__(self) -> None:
+        self.known_ports = None
+
+    def check(self, event: Event) -> Event | None:
+        if event.event_type != "network.connections":
+            return None
+
+        current_ports = set(event.data["listening_ports"])
+
+        if self.known_ports is None:
+            self.known_ports = current_ports
+            return None
+
+        new_ports = current_ports - self.known_ports
+        self.known_ports = self.known_ports | new_ports
+
+        if not new_ports:
+            return None
+
+        details = [{"port": port, **event.data["listeners"][port]} for port in sorted(new_ports)]
+        suspicious = sorted(new_ports & SUSPICIOUS_PORTS)
+
+        return Event(
+            source=SOURCE,
+            event_type="alert.new_listening_port",
+            severity="high" if suspicious else "medium",
+            data={
+                "description": f"New listening port(s) opened: {sorted(new_ports)}"
+                + (f" - known attack-tool port(s): {suspicious}" if suspicious else ""),
+                "new_ports": details,
+                "evidence": [event.event_id],
+            },
+        )
+
+
+class TrafficSpikeRule:
+    """Alert when outbound traffic is far above its recent normal level."""
+
+    def __init__(self, multiplier: float = 10, min_kb_per_sec: float = 1024, history: int = 12) -> None:
+        self.multiplier = multiplier
+        self.min_kb_per_sec = min_kb_per_sec
+        self.recent = deque(maxlen=history)
+
+    def check(self, event: Event) -> Event | None:
+        if event.event_type != "network.traffic":
+            return None
+
+        sent = event.data["kb_sent_per_sec"]
+
+        if len(self.recent) < 5:
+            self.recent.append(sent)
+            return None
+
+        baseline = sum(self.recent) / len(self.recent)
+        limit = max(baseline * self.multiplier, self.min_kb_per_sec)
+
+        if sent <= limit:
+            self.recent.append(sent)
+            return None
+
+        return Event(
+            source=SOURCE,
+            event_type="alert.traffic_spike",
+            severity="medium",
+            data={
+                "description": f"Outbound traffic spike: {sent:.0f} KB/s sent, "
+                f"normal is about {baseline:.0f} KB/s",
+                "kb_sent_per_sec": sent,
+                "baseline_kb_per_sec": round(baseline, 1),
+                "limit_kb_per_sec": round(limit, 1),
+                "evidence": [event.event_id],
+            },
+        )
