@@ -6,6 +6,7 @@ import time
 from sentinelos import __version__
 from sentinelos.collectors import system_watcher
 from sentinelos.collectors.log_watcher import LogWatcher
+from sentinelos.collectors.network_watcher import NetworkWatcher
 from sentinelos.detection.rules import BruteForceRule
 from sentinelos.events import Event
 
@@ -32,14 +33,21 @@ def show_alert(alert: Event) -> None:
 
 
 def main() -> None:
-    print(f"SentinelOS v{__version__} - watching system and SSH logins (Ctrl+C to stop)\n")
+    print(f"SentinelOS v{__version__} - watching system, network and SSH logins (Ctrl+C to stop)\n")
 
     log_watcher = LogWatcher()
     brute_force_rule = BruteForceRule(threshold=5, window_seconds=60)
 
+    network_watcher = NetworkWatcher()
+
     try:
         while True:
-            events = system_watcher.collect() + log_watcher.collect()
+            events = (
+                system_watcher.collect()
+                + network_watcher.collect()
+                + log_watcher.collect()
+            )
+
             for event in events:
                 show(event)
                 alert = brute_force_rule.check(event)
