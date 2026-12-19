@@ -77,7 +77,8 @@ class NewListeningPortRule:
         if not new_ports:
             return None
 
-        details = [{"port": port, **event.data["listeners"][port]} for port in sorted(new_ports)]
+        listeners = {int(p): info for p, info in event.data.get("listeners", {}).items()}
+        details = [{"port": port, **listeners.get(port, {})} for port in sorted(new_ports)]
         suspicious = sorted(new_ports & SUSPICIOUS_PORTS)
 
         return Event(
