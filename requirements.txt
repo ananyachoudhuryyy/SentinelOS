@@ -1,2 +1,4 @@
 # Python dependencies for SentinelOS
 psutil>=5.9
+
+confluent-kafka>=2.6
